@@ -1,0 +1,133 @@
+* {
+    box-sizing: border-box;
+}
+body {
+    background-color: #0a0d0c;
+    color: #e6ebe8;
+    font-family: 'Inter', sans-serif;
+    overflow-x: hidden;
+}
+
+/* Custom Scrollbar ala Spotify */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: #2a3630;
+    border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #3d4f46;
+}
+
+/* Circular Progress Ring Animation */
+.progress-ring__circle {
+    transition: stroke-dashoffset 0.6s linear, stroke 0.4s ease;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+}
+
+/* Animated Equalizer Bars for currently playing track */
+.eq-container {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    height: 14px;
+    width: 14px;
+}
+.eq-bar {
+    width: 3px;
+    background-color: #10b981;
+    border-radius: 2px;
+    animation: eq-bounce 1s ease-in-out infinite;
+}
+.eq-bar:nth-child(1) { animation-delay: 0.0s; height: 60%; }
+.eq-bar:nth-child(2) { animation-delay: 0.2s; height: 100%; }
+.eq-bar:nth-child(3) { animation-delay: 0.4s; height: 40%; }
+.eq-paused .eq-bar {
+    animation-play-state: paused;
+    height: 30% !important;
+}
+@keyframes eq-bounce {
+    0%, 100% { height: 25%; }
+    50% { height: 100%; }
+}
+
+/* Custom Range Slider (Seek & Volume) */
+input[type="range"].spotify-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    background: #2a3630;
+    height: 4px;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+    transition: height 0.15s ease;
+}
+input[type="range"].spotify-slider:hover {
+    height: 6px;
+}
+input[type="range"].spotify-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #34d399;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+    transition: transform 0.15s ease;
+}
+input[type="range"].spotify-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+/* Zen Mode Transitions */
+.zen-hidden {
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+body.zen-mode .zen-sidebar {
+    display: none !important;
+}
+body.zen-mode .zen-center {
+    grid-column: 1 / -1 !important;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+}
+
+/* Subtle Ambient Glow */
+.ambient-glow {
+    position: fixed;
+    top: -150px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 650px;
+    height: 400px;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+    pointer-events: none;
+    z-index: 0;
+    transition: background 0.8s ease;
+}
+.ambient-glow.mode-short {
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+}
+.ambient-glow.mode-long {
+    background: radial-gradient(circle, rgba(167, 139, 250, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+}
+
+/* Drag-over Highlight */
+.drop-active {
+    border-color: #34d399 !important;
+    background-color: rgba(16, 185, 129, 0.08) !important;
+}
+
+/* =========================================================
+   TAMBAHKAN GAYA BARU DI BAWAH GARIS INI
+   ========================================================= */
