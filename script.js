@@ -990,5 +990,56 @@ timerDisplay.addEventListener('blur', () => {
 });
 
 /* =========================================================
+   KNOB BERGARIS (seperti knob multimeter)
+   ========================================================= */
+const KNOB = {
+    jumlahGaris: 60,      // banyaknya garis
+    garisBesarTiap: 5,    // setiap garis ke-5 dibuat lebih panjang
+    radiusLuar: 118,
+    panjangGaris: 6,
+    panjangGarisBesar: 10
+};
+
+function buatSVG(tag, atribut) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const nama in atribut) el.setAttribute(nama, atribut[nama]);
+    return el;
+}
+
+const knob = buatSVG('g', { class: 'knob' });
+for (let i = 0; i < KNOB.jumlahGaris; i++) {
+    const besar = i % KNOB.garisBesarTiap === 0;
+    const panjang = besar ? KNOB.panjangGarisBesar : KNOB.panjangGaris;
+    knob.appendChild(buatSVG('line', {
+        x1: 140, x2: 140,
+        y1: 140 - KNOB.radiusLuar,
+        y2: 140 - KNOB.radiusLuar + panjang,
+        class: besar ? 'knob-garis knob-garis-besar' : 'knob-garis',
+        transform: `rotate(${i * 360 / KNOB.jumlahGaris} 140 140)`
+    }));
+}
+const penunjuk = buatSVG('line', { x1: 140, x2: 140, y1: 22, y2: 36, class: 'knob-penunjuk' });
+knob.appendChild(penunjuk);
+progressCircle.ownerSVGElement.appendChild(knob);
+
+function putarKnob() {
+    knob.style.transform = `rotate(${settings[currentMode + 'Min'] * CONFIG.derajatPerMenit}deg)`;
+    penunjuk.style.stroke = progressCircle.style.stroke || '#10b981';
+}
+
+// knob ikut diperbarui setiap kali tampilan timer diperbarui
+const updateTanpaKnob = updateTimerUI;
+updateTimerUI = function () {
+    updateTanpaKnob();
+    putarKnob();
+};
+putarKnob();
+
+// garis menyala selama knob sedang diputar
+timerRing.addEventListener('pointerdown', () => { if (putar) knob.classList.add('knob-aktif'); });
+['pointerup', 'pointercancel'].forEach(nama =>
+    timerRing.addEventListener(nama, () => knob.classList.remove('knob-aktif')));
+
+/* =========================================================
    TAMBAHKAN KODE FITUR BARU DI BAWAH GARIS INI
    ========================================================= */
