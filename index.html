@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Focusing Collector — Pomodoro & Local Music</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        surface: {
+                            950: '#0a0d0c',
+                            900: '#101513',
+                            800: '#161d1a',
+                            700: '#1e2723',
+                            600: '#2a3630',
+                        },
+                        emerald: {
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            sage: '#6ee7b7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            background-color: #0a0d0c;
+            color: #e6ebe8;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar ala Spotify */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a3630;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3d4f46;
+        }
+
+        /* Circular Progress Ring Animation */
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.6s linear, stroke 0.4s ease;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+
+        /* Animated Equalizer Bars for currently playing track */
+        .eq-container {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 2px;
+            height: 14px;
+            width: 14px;
+        }
+        .eq-bar {
+            width: 3px;
+            background-color: #10b981;
+            border-radius: 2px;
+            animation: eq-bounce 1s ease-in-out infinite;
+        }
+        .eq-bar:nth-child(1) { animation-delay: 0.0s; height: 60%; }
+        .eq-bar:nth-child(2) { animation-delay: 0.2s; height: 100%; }
+        .eq-bar:nth-child(3) { animation-delay: 0.4s; height: 40%; }
+        .eq-paused .eq-bar {
+            animation-play-state: paused;
+            height: 30% !important;
+        }
+        @keyframes eq-bounce {
+            0%, 100% { height: 25%; }
+            50% { height: 100%; }
+        }
+
+        /* Custom Range Slider (Seek & Volume) */
+        input[type="range"].spotify-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #2a3630;
+            height: 4px;
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+            transition: height 0.15s ease;
+        }
+        input[type="range"].spotify-slider:hover {
+            height: 6px;
+        }
+        input[type="range"].spotify-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #34d399;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].spotify-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Zen Mode Transitions */
+        .zen-hidden {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        body.zen-mode .zen-sidebar {
+            display: none !important;
+        }
+        body.zen-mode .zen-center {
+            grid-column: 1 / -1 !important;
+            max-width: 720px;
+            margin-left: auto;
+            margin-right: auto;
+            width: 100%;
+        }
+
+        /* Subtle Ambient Glow */
+        .ambient-glow {
+            position: fixed;
+            top: -150px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 650px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+            pointer-events: none;
+            z-index: 0;
+            transition: background 0.8s ease;
+        }
+        .ambient-glow.mode-short {
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+        }
+        .ambient-glow.mode-long {
+            background: radial-gradient(circle, rgba(167, 139, 250, 0.12) 0%, rgba(10, 13, 12, 0) 70%);
+        }
+
+        /* Drag-over Highlight */
+        .drop-active {
+            border-color: #34d399 !important;
+            background-color: rgba(16, 185, 129, 0.08) !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-emerald-500/30 selection:text-emerald-200">
+    <!-- Ambient Background Glow -->
+    <div id="ambientGlow" class="ambient-glow"></div>
+
+    <!-- Main App Container -->
+    <div class="relative z-10 flex flex-col min-h-screen pb-28 lg:pb-24">
+        
+        <!-- 1. HEADER / BRAND -->
+        <header class="sticky top-0 z-30 backdrop-blur-md bg-surface-950/80 border-b border-surface-700/60">
+            <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-900/40">
+                        <i data-lucide="target" class="w-5 h-5 text-surface-950 stroke-[2.5]"></i>
+                    </div>
+                    <div class="leading-tight">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Focusing Collector</h1>
+                        <p class="text-[11px] text-emerald-400/80 font-medium hidden sm:block">Pomodoro & Local Music Studio</p>
+                    </div>
+                </div>
+
+                <!-- Center Session Indicator -->
+                <div id="headerSessionBadge" class="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-800/90 border border-surface-700 text-xs font-medium text-emerald-300">
+                    <span id="sessionDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="sessionLabel">Sesi Fokus • 25 Menit</span>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex items-center gap-2">
+                    <button id="btnShortcuts" title="Pintasan Keyboard (?)" class="p-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 border border-surface-700/70 text-gray-300 hover:text-white transition">
+                        <i data-lucide="keyboard" class="w-4 h-4"></i>
+                    </button>
+                    <button id="btnZenMode" title="Mode Zen (Z)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 border border-surface-700/70 text-gray-300 hover:text-emerald-300 text-xs font-medium transition">
+                        <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Mode Zen</span>
+                    </button>
+                    <button id="btnSettings" title="Pengaturan" class="p-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 border border-surface-700/70 text-gray-300 hover:text-white transition">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN WORKSPACE GRID -->
+        <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- LEFT COLUMN: QUICK TASK LIST (Hidden in Zen Mode) -->
+            <section class="zen-sidebar lg:col-span-3 order-2 lg:order-1 flex flex-col gap-4">
+                <div class="bg-surface-900/80 border border-surface-700/60 rounded-2xl p-5 shadow-xl backdrop-blur-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="check-square" class="w-4 h-4 text-emerald-400"></i>
+                            <h2 class="font-semibold text-sm text-white">Daftar Tugas Fokus</h2>
+                        </div>
+                        <span id="taskCounter" class="text-[11px] px-2 py-0.5 rounded-full bg-surface-800 text-gray-400 border border-surface-700">0/0</span>
+                    </div>
+
+                    <!-- Add Task Form -->
+                    <form id="taskForm" class="flex gap-2 mb-4">
+                        <input type="text" id="taskInput" placeholder="Tambah target fokus..." autocomplete="off"
+                            class="flex-1 bg-surface-800 border border-surface-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 outline-none transition">
+                        <input type="number" id="taskEstInput" min="1" max="12" value="1" title="Estimasi Pomodoro"
+                            class="w-12 bg-surface-800 border border-surface-700 focus:border-emerald-500 rounded-xl px-2 py-2 text-xs text-center text-white outline-none transition">
+                        <button type="submit" title="Tambah Tugas"
+                            class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-semibold transition flex items-center justify-center">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+
+                    <!-- Task List Container -->
+                    <div id="taskList" class="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- Empty Task State -->
+                    <div id="taskEmptyState" class="text-center py-6 text-gray-500 text-xs hidden">
+                        <i data-lucide="list-todo" class="w-6 h-6 mx-auto mb-2 opacity-50"></i>
+                        <p>Belum ada tugas. Tentukan 1 fokus utama agar tidak prokrastinasi!</p>
+                    </div>
+
+                    <!-- Footer Clear Completed -->
+                    <div class="mt-4 pt-3 border-t border-surface-800 flex justify-between items-center text-[11px] text-gray-400">
+                        <span>Klik tugas untuk aktifkan</span>
+                        <button id="btnClearCompletedTasks" class="hover:text-emerald-400 transition">Hapus selesai</button>
+                    </div>
+                </div>
+
+                <!-- Built-in Ambient Sound Mixer (Web Audio API) -->
+                <div class="bg-surface-900/80 border border-surface-700/60 rounded-2xl p-5 shadow-xl backdrop-blur-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="waves" class="w-4 h-4 text-emerald-400"></i>
+                            <h2 class="font-semibold text-sm text-white">Ambient Fokus</h2>
+                        </div>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">Instan</span>
+                    </div>
+                    <p class="text-[11px] text-gray-400 mb-4">Suara sintetis bawaan yang bisa dicampur dengan musik lokal Anda.</p>
+
+                    <div class="space-y-3.5">
+                        <!-- Rain -->
+                        <div class="flex items-center gap-3">
+                            <button id="toggleRain" data-ambient="rain" class="ambient-btn w-8 h-8 rounded-lg bg-surface-800 border border-surface-700 flex items-center justify-center text-gray-400 hover:text-emerald-400 transition shrink-0">
+                                <i data-lucide="cloud-rain" class="w-4 h-4"></i>
+                            </button>
+                            <div class="flex-1">
+                                <div class="flex justify-between text-[11px] mb-1">
+                                    <span class="text-gray-300 font-medium">Hujan Lembut</span>
+                                    <span id="volRainLabel" class="text-gray-500">0%</span>
+                                </div>
+                                <input type="range" id="volRain" min="0" max="100" value="0" class="spotify-slider w-full">
+                            </div>
+                        </div>
+                        <!-- White Noise -->
+                        <div class="flex items-center gap-3">
+                            <button id="toggleWhite" data-ambient="white" class="ambient-btn w-8 h-8 rounded-lg bg-surface-800 border border-surface-700 flex items-center justify-center text-gray-400 hover:text-emerald-400 transition shrink-0">
+                                <i data-lucide="wind" class="w-4 h-4"></i>
+                            </button>
+                            <div class="flex-1">
+                                <div class="flex justify-between text-[11px] mb-1">
+                                    <span class="text-gray-300 font-medium">White Noise</span>
+                                    <span id="volWhiteLabel" class="text-gray-500">0%</span>
+                                </div>
+                                <input type="range" id="volWhite" min="0" max="100" value="0" class="spotify-slider w-full">
+                            </div>
+                        </div>
+                        <!-- Brown Noise -->
+                        <div class="flex items-center gap-3">
+                            <button id="toggleBrown" data-ambient="brown" class="ambient-btn w-8 h-8 rounded-lg bg-surface-800 border border-surface-700 flex items-center justify-center text-gray-400 hover:text-emerald-400 transition shrink-0">
+                                <i data-lucide="radio" class="w-4 h-4"></i>
+                            </button>
+                            <div class="flex-1">
+                                <div class="flex justify-between text-[11px] mb-1">
+                                    <span class="text-gray-300 font-medium">Brown Noise (Dalam)</span>
+                                    <span id="volBrownLabel" class="text-gray-500">0%</span>
+                                </div>
+                                <input type="range" id="volBrown" min="0" max="100" value="0" class="spotify-slider w-full">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- CENTER COLUMN: POMODORO TIMER -->
+            <section class="zen-center lg:col-span-5 order-1 lg:order-2 flex flex-col items-center">
+                <div class="w-full bg-surface-900/80 border border-surface-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-sm flex flex-col items-center">
+                    
+                    <!-- Mode Switcher Pills -->
+                    <div class="flex items-center p-1 bg-surface-950/90 border border-surface-800 rounded-2xl mb-8 w-full max-w-sm">
+                        <button data-mode="focus" class="mode-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-emerald-500 text-surface-950 shadow">
+                            Fokus
+                        </button>
+                        <button data-mode="short" class="mode-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-gray-400 hover:text-white">
+                            Istirahat Pendek
+                        </button>
+                        <button data-mode="long" class="mode-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-gray-400 hover:text-white">
+                            Istirahat Panjang
+                        </button>
+                    </div>
+
+                    <!-- Circular SVG Progress Ring Timer -->
+                    <div class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center mb-6">
+                        <svg class="w-full h-full" viewBox="0 0 280 280">
+                            <!-- Background Track Circle -->
+                            <circle cx="140" cy="140" r="126" fill="none" stroke="#1e2723" stroke-width="10" />
+                            <!-- Progress Circle -->
+                            <circle id="progressCircle" class="progress-ring__circle" cx="140" cy="140" r="126" fill="none"
+                                stroke="#10b981" stroke-width="10" stroke-linecap="round"
+                                stroke-dasharray="791.68" stroke-dashoffset="0" />
+                        </svg>
+
+                        <!-- Inside Ring Content -->
+                        <div class="absolute inset-0 flex flex-col items-center justify-center text-center select-none">
+                            <span id="timerStatusText" class="text-xs uppercase tracking-widest font-semibold text-emerald-400 mb-1">Siap Fokus</span>
+                            <div id="timerDisplay" class="text-6xl sm:text-7xl font-extrabold tracking-tight text-white tabular-nums">
+                                25:00
+                            </div>
+                            <span id="dailyCounterBadge" class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-800/90 border border-surface-700 text-xs text-gray-300">
+                                <i data-lucide="flame" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                <span><strong id="completedToday" class="text-white">0</strong> sesi selesai hari ini</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Active Task Display Under Timer -->
+                    <div id="activeTaskBanner" class="w-full max-w-sm mb-6 px-4 py-2.5 rounded-xl bg-surface-800/60 border border-surface-700/60 flex items-center justify-center gap-2 text-xs text-gray-300">
+                        <i data-lucide="pin" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+                        <span id="activeTaskText" class="truncate">Pilih satu tugas fokus dari daftar</span>
+                    </div>
+
+                    <!-- Timer Controls -->
+                    <div class="flex items-center justify-center gap-4">
+                        <button id="btnResetTimer" title="Reset Timer (R)" class="w-12 h-12 rounded-full bg-surface-800 hover:bg-surface-700 border border-surface-700 text-gray-300 hover:text-white flex items-center justify-center transition">
+                            <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                        </button>
+
+                        <button id="btnStartPause" class="h-14 px-9 rounded-full bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold text-base shadow-lg shadow-emerald-900/50 flex items-center gap-2.5 transition transform active:scale-95">
+                            <i id="startPauseIcon" data-lucide="play" class="w-5 h-5 fill-current"></i>
+                            <span id="startPauseText">Mulai</span>
+                        </button>
+
+                        <button id="btnSkipTimer" title="Lewati Sesi" class="w-12 h-12 rounded-full bg-surface-800 hover:bg-surface-700 border border-surface-700 text-gray-300 hover:text-white flex items-center justify-center transition">
+                            <i data-lucide="skip-forward" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: SPOTIFY-STYLE LOCAL MUSIC PLAYER (Hidden in Zen Mode) -->
+            <section class="zen-sidebar lg:col-span-4 order-3 flex flex-col gap-4">
+                <div id="musicDropZone" class="bg-surface-900/80 border-2 border-dashed border-surface-700/80 rounded-2xl p-5 shadow-xl backdrop-blur-sm transition flex flex-col h-full">
+                    
+                    <!-- Playlist Header -->
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center">
+                                <i data-lucide="music" class="w-4 h-4 text-emerald-400"></i>
+                            </div>
+                            <div>
+                                <h2 class="font-semibold text-sm text-white leading-tight">Koleksi Musik Lokal</h2>
+                                <p id="playlistStats" class="text-[11px] text-gray-400">0 lagu di playlist</p>
+                            </div>
+                        </div>
+
+                        <button id="btnClearPlaylist" title="Bersihkan Playlist" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-surface-800 hover:bg-red-500/20 text-gray-400 hover:text-red-300 border border-surface-700 transition">
+                            Kosongkan
+                        </button>
+                    </div>
+
+                    <!-- Hidden File Inputs -->
+                    <input type="file" id="inputFolder" webkitdirectory directory multiple accept="audio/*" class="hidden">
+                    <input type="file" id="inputFiles" multiple accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" class="hidden">
+
+                    <!-- Prominent Import Buttons -->
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <button id="btnChooseFolder" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
+                            <i data-lucide="folder-open" class="w-4 h-4"></i>
+                            <span>Pilih Folder Musik</span>
+                        </button>
+                        <button id="btnChooseFiles" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-surface-800 hover:bg-surface-700 border border-surface-700 text-gray-200 text-xs font-medium transition">
+                            <i data-lucide="file-audio" class="w-4 h-4"></i>
+                            <span>Tambah File Audio</span>
+                        </button>
+                    </div>
+
+                    <!-- Search Tracklist -->
+                    <div class="relative mb-3">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="searchTrack" placeholder="Cari judul lagu di playlist..."
+                            class="w-full bg-surface-950/70 border border-surface-700 focus:border-emerald-500 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-gray-500 outline-none transition">
+                    </div>
+
+                    <!-- Tracklist Table Header -->
+                    <div class="grid grid-cols-[28px_1fr_52px_28px] gap-2 px-2 pb-2 border-b border-surface-800 text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+                        <span class="text-center">#</span>
+                        <span>Judul Lagu</span>
+                        <span class="text-right">Durasi</span>
+                        <span></span>
+                    </div>
+
+                    <!-- Tracklist Container -->
+                    <div id="trackList" class="flex-1 space-y-1 max-h-[340px] overflow-y-auto py-2 pr-1">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- Empty Playlist State -->
+                    <div id="playlistEmptyState" class="py-10 px-4 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-surface-800/80 border border-surface-700 flex items-center justify-center mx-auto mb-3 text-emerald-400/70">
+                            <i data-lucide="disc-3" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-xs font-medium text-gray-300 mb-1">Playlist masih kosong</p>
+                        <p class="text-[11px] text-gray-500 max-w-[240px] mx-auto">
+                            Klik <span class="text-emerald-400">Pilih Folder Musik</span> atau seret & lepas file (.mp3, .wav, .ogg, .m4a) ke area ini.
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- 3. STICKY BOTTOM SPOTIFY-STYLE PLAYER BAR -->
+    <footer class="fixed bottom-0 left-0 right-0 z-40 bg-surface-950/95 backdrop-blur-xl border-t border-surface-800">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
+            
+            <!-- Left: Now Playing Info -->
+            <div class="flex items-center gap-3 w-1/3 min-w-[140px]">
+                <div id="nowPlayingCover" class="w-11 h-11 rounded-lg bg-surface-800 border border-surface-700 flex items-center justify-center text-emerald-400 shrink-0">
+                    <i data-lucide="music-2" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <p id="nowPlayingTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Belum ada lagu</p>
+                    <p id="nowPlayingSub" class="text-[11px] text-gray-400 truncate">Pilih folder atau file lokal</p>
+                </div>
+            </div>
+
+            <!-- Center: Playback Controls & Progress Bar -->
+            <div class="flex flex-col items-center flex-1 max-w-xl gap-1.5">
+                <div class="flex items-center gap-3 sm:gap-5">
+                    <button id="btnShuffle" title="Acak Lagu (Shuffle)" class="text-gray-400 hover:text-white transition">
+                        <i data-lucide="shuffle" class="w-4 h-4"></i>
+                    </button>
+                    <button id="btnPrev" title="Sebelumnya" class="text-gray-300 hover:text-white transition">
+                        <i data-lucide="skip-back" class="w-5 h-5 fill-current"></i>
+                    </button>
+                    <button id="btnPlayPauseMusic" title="Putar / Jeda Musik" class="w-9 h-9 rounded-full bg-white hover:bg-emerald-400 text-surface-950 flex items-center justify-center transition transform active:scale-95">
+                        <i id="musicPlayIcon" data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
+                    </button>
+                    <button id="btnNext" title="Berikutnya" class="text-gray-300 hover:text-white transition">
+                        <i data-lucide="skip-forward" class="w-5 h-5 fill-current"></i>
+                    </button>
+                    <button id="btnRepeat" title="Ulangi: Mati" class="text-gray-400 hover:text-white transition relative">
+                        <i id="repeatIcon" data-lucide="repeat" class="w-4 h-4"></i>
+                        <span id="repeatOneBadge" class="hidden absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-emerald-500 text-surface-950 text-[8px] font-bold flex items-center justify-center">1</span>
+                    </button>
+                </div>
+
+                <!-- Seek Bar -->
+                <div class="w-full flex items-center gap-2 text-[10px] text-gray-400 tabular-nums">
+                    <span id="currentTime" class="w-9 text-right">0:00</span>
+                    <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" class="spotify-slider flex-1">
+                    <span id="totalTime" class="w-9">0:00</span>
+                </div>
+            </div>
+
+            <!-- Right: Volume Controls -->
+            <div class="hidden sm:flex items-center justify-end gap-2.5 w-1/3">
+                <button id="btnMute" title="Mute / Unmute (M)" class="text-gray-400 hover:text-white transition">
+                    <i id="volumeIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+                </button>
+                <input type="range" id="volumeBar" min="0" max="100" value="80" class="spotify-slider w-24 md:w-28">
+            </div>
+        </div>
+    </footer>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-surface-900 border border-surface-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-400"></i>
+                    Pengaturan Timer
+                </h3>
+                <button id="closeSettings" class="text-gray-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] text-gray-400 mb-1.5">Fokus (mnt)</label>
+                        <input type="number" id="setFocusMin" min="1" max="120" value="25" class="w-full bg-surface-800 border border-surface-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-gray-400 mb-1.5">Ist. Pendek</label>
+                        <input type="number" id="setShortMin" min="1" max="60" value="5" class="w-full bg-surface-800 border border-surface-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-gray-400 mb-1.5">Ist. Panjang</label>
+                        <input type="number" id="setLongMin" min="1" max="60" value="15" class="w-full bg-surface-800 border border-surface-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                    </div>
+                </div>
+
+                <label class="flex items-center justify-between p-3 rounded-xl bg-surface-800/70 border border-surface-700/60 cursor-pointer">
+                    <div>
+                        <p class="text-xs font-semibold text-white">Mulai otomatis sesi berikutnya</p>
+                        <p class="text-[11px] text-gray-400">Lanjut otomatis ke istirahat/fokus saat waktu habis</p>
+                    </div>
+                    <input type="checkbox" id="setAutoStart" class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between p-3 rounded-xl bg-surface-800/70 border border-surface-700/60 cursor-pointer">
+                    <div>
+                        <p class="text-xs font-semibold text-white">Suara notifikasi (Chime)</p>
+                        <p class="text-[11px] text-gray-400">Bunyikan lonceng lembut saat sesi selesai</p>
+                    </div>
+                    <input type="checkbox" id="setChime" checked class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between p-3 rounded-xl bg-surface-800/70 border border-surface-700/60 cursor-pointer">
+                    <div>
+                        <p class="text-xs font-semibold text-white">Notifikasi Browser</p>
+                        <p class="text-[11px] text-gray-400">Tampilkan popup desktop saat tab tidak aktif</p>
+                    </div>
+                    <input type="checkbox" id="setBrowserNotif" class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+            </div>
+
+            <div class="mt-6 flex justify-end gap-2">
+                <button id="cancelSettings" class="px-4 py-2 rounded-xl text-xs font-medium text-gray-300 hover:bg-surface-800 transition">Batal</button>
+                <button id="saveSettings" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-surface-950 transition">Simpan Pengaturan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- KEYBOARD SHORTCUTS MODAL -->
+    <div id="shortcutsModal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-surface-900 border border-surface-700 rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="keyboard" class="w-4 h-4 text-emerald-400"></i>
+                    Pintasan Keyboard
+                </h3>
+                <button id="closeShortcuts" class="text-gray-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="space-y-2.5 text-xs">
+                <div class="flex justify-between items-center py-1.5 border-b border-surface-800">
+                    <span class="text-gray-300">Mulai / Jeda Timer</span>
+                    <kbd class="px-2 py-1 rounded bg-surface-800 border border-surface-700 font-mono text-emerald-400">Spasi</kbd>
+                </div>
+                <div class="flex justify-between items-center py-1.5 border-b border-surface-800">
+                    <span class="text-gray-300">Reset Timer</span>
+                    <kbd class="px-2 py-1 rounded bg-surface-800 border border-surface-700 font-mono text-emerald-400">R</kbd>
+                </div>
+                <div class="flex justify-between items-center py-1.5 border-b border-surface-800">
+                    <span class="text-gray-300">Mute / Unmute Musik</span>
+                    <kbd class="px-2 py-1 rounded bg-surface-800 border border-surface-700 font-mono text-emerald-400">M</kbd>
+                </div>
+                <div class="flex justify-between items-center py-1.5 border-b border-surface-800">
+                    <span class="text-gray-300">Toggle Mode Zen</span>
+                    <kbd class="px-2 py-1 rounded bg-surface-800 border border-surface-700 font-mono text-emerald-400">Z</kbd>
+                </div>
+                <div class="flex justify-between items-center py-1.5">
+                    <span class="text-gray-300">Tampilkan Bantuan Ini</span>
+                    <kbd class="px-2 py-1 rounded bg-surface-800 border border-surface-700 font-mono text-emerald-400">?</kbd>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed top-20 right-4 z-50 px-4 py-2.5 rounded-xl bg-surface-800 border border-emerald-500/40 text-xs text-white shadow-2xl transform translate-x-[150%] transition-transform duration-300 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastText">Notifikasi</span>
+    </div>
+
+    <!-- HIDDEN HTML5 AUDIO ELEMENT -->
+    <audio id="audioPlayer"></audio>
+
+    <script>
+        /* =========================================================
+           FOCUSING COLLECTOR - MAIN APPLICATION LOGIC
+           ========================================================= */
+
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        // Utility Toast
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('translate-x-[150%]');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-x-[150%]');
+            }, 3000);
+        }
+
+        // Format Detik -> MM:SS
+        function formatTime(seconds) {
+            if (!isFinite(seconds) || seconds < 0) return '0:00';
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        // Clean File Name (menghapus ekstensi .mp3, .wav, dll.)
+        function cleanFileName(name) {
+            return name.replace(/\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i, '').replace(/[_-]+/g, ' ').trim();
+        }
+
+        /* =========================================================
+           1. STATE & PENGATURAN POMODORO
+           ========================================================= */
+        const STORAGE_KEYS = {
+            settings: 'fc_settings_v1',
+            stats: 'fc_stats_v1',
+            tasks: 'fc_tasks_v1',
+            activeTaskId: 'fc_active_task_v1'
+        };
+
+        let settings = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings)) || {
+            focusMin: 25,
+            shortMin: 5,
+            longMin: 15,
+            autoStart: false,
+            chime: true,
+            browserNotif: false
+        };
+
+        const todayKey = new Date().toISOString().slice(0, 10);
+        let stats = JSON.parse(localStorage.getItem(STORAGE_KEYS.stats)) || { date: todayKey, completed: 0 };
+        if (stats.date !== todayKey) {
+            stats = { date: todayKey, completed: 0 };
+            localStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(stats));
+        }
+
+        let currentMode = 'focus'; // 'focus' | 'short' | 'long'
+        let totalSeconds = settings.focusMin * 60;
+        let remainingSeconds = totalSeconds;
+        let timerInterval = null;
+        let isTimerRunning = false;
+
+        // DOM Elements Timer
+        const timerDisplay = document.getElementById('timerDisplay');
+        const timerStatusText = document.getElementById('timerStatusText');
+        const progressCircle = document.getElementById('progressCircle');
+        const CIRCUMFERENCE = 2 * Math.PI * 126; // 791.68
+        const btnStartPause = document.getElementById('btnStartPause');
+        const startPauseText = document.getElementById('startPauseText');
+        const startPauseIcon = document.getElementById('startPauseIcon');
+        const completedTodayEl = document.getElementById('completedToday');
+        const sessionLabel = document.getElementById('sessionLabel');
+        const sessionDot = document.getElementById('sessionDot');
+        const ambientGlow = document.getElementById('ambientGlow');
+
+        completedTodayEl.textContent = stats.completed;
+
+        function getModeDuration(mode) {
+            if (mode === 'focus') return settings.focusMin * 60;
+            if (mode === 'short') return settings.shortMin * 60;
+            return settings.longMin * 60;
+        }
+
+        function updateTimerUI() {
+            timerDisplay.textContent = formatTime(remainingSeconds);
+            const progress = totalSeconds > 0 ? (totalSeconds - remainingSeconds) / totalSeconds : 0;
+            const offset = CIRCUMFERENCE * progress;
+            progressCircle.style.strokeDashoffset = offset;
+
+            // Tab Title
+            const modeName = currentMode === 'focus' ? 'Fokus' : (currentMode === 'short' ? 'Istirahat' : 'Ist. Panjang');
+            document.title = isTimerRunning
+                ? `${formatTime(remainingSeconds)} — ${modeName} | Focusing Collector`
+                : 'Focusing Collector — Pomodoro & Local Music';
+        }
+
+        function switchMode(mode, autoStartNext = false) {
+            pauseTimer();
+            currentMode = mode;
+            totalSeconds = getModeDuration(mode);
+            remainingSeconds = totalSeconds;
+
+            // Update Mode Buttons Styling
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                const isActive = btn.dataset.mode === mode;
+                btn.className = isActive
+                    ? 'mode-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow ' +
+                      (mode === 'focus' ? 'bg-emerald-500 text-surface-950' : mode === 'short' ? 'bg-sky-400 text-surface-950' : 'bg-violet-400 text-surface-950')
+                    : 'mode-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-gray-400 hover:text-white';
+            });
+
+            // Colors & Labels
+            ambientGlow.className = 'ambient-glow ' + (mode === 'short' ? 'mode-short' : mode === 'long' ? 'mode-long' : '');
+            if (mode === 'focus') {
+                progressCircle.style.stroke = '#10b981';
+                timerStatusText.textContent = 'Siap Fokus';
+                timerStatusText.className = 'text-xs uppercase tracking-widest font-semibold text-emerald-400 mb-1';
+                sessionLabel.textContent = `Sesi Fokus • ${settings.focusMin} Menit`;
+                sessionDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+            } else if (mode === 'short') {
+                progressCircle.style.stroke = '#38bdf8';
+                timerStatusText.textContent = 'Istirahat Pendek';
+                timerStatusText.className = 'text-xs uppercase tracking-widest font-semibold text-sky-400 mb-1';
+                sessionLabel.textContent = `Istirahat Pendek • ${settings.shortMin} Menit`;
+                sessionDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+            } else {
+                progressCircle.style.stroke = '#a78bfa';
+                timerStatusText.textContent = 'Istirahat Panjang';
+                timerStatusText.className = 'text-xs uppercase tracking-widest font-semibold text-violet-400 mb-1';
+                sessionLabel.textContent = `Istirahat Panjang • ${settings.longMin} Menit`;
+                sessionDot.className = 'w-2 h-2 rounded-full bg-violet-400 animate-pulse';
+            }
+
+            updateTimerUI();
+            if (autoStartNext) startTimer();
+        }
+
+        function startTimer() {
+            if (isTimerRunning) return;
+            isTimerRunning = true;
+            startPauseText.textContent = 'Jeda';
+            startPauseIcon.setAttribute('data-lucide', 'pause');
+            lucide.createIcons();
+            timerStatusText.textContent = currentMode === 'focus' ? 'Sedang Fokus...' : 'Sedang Istirahat...';
+
+            timerInterval = setInterval(() => {
+                if (remainingSeconds > 0) {
+                    remainingSeconds--;
+                    updateTimerUI();
+                } else {
+                    handleTimerComplete();
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            isTimerRunning = false;
+            clearInterval(timerInterval);
+            startPauseText.textContent = 'Mulai';
+            startPauseIcon.setAttribute('data-lucide', 'play');
+            lucide.createIcons();
+            if (remainingSeconds === totalSeconds) {
+                timerStatusText.textContent = currentMode === 'focus' ? 'Siap Fokus' : 'Siap Istirahat';
+            } else {
+                timerStatusText.textContent = 'Dijeda';
+            }
+            updateTimerUI();
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            remainingSeconds = totalSeconds;
+            updateTimerUI();
+        }
+
+        function handleTimerComplete() {
+            pauseTimer();
+            if (settings.chime) playChimeSound();
+
+            if (currentMode === 'focus') {
+                stats.completed++;
+                localStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(stats));
+                completedTodayEl.textContent = stats.completed;
+
+                // Increment active task progress
+                if (activeTaskId) {
+                    const task = tasks.find(t => t.id === activeTaskId);
+                    if (task) {
+                        task.donePomo = (task.donePomo || 0) + 1;
+                        saveTasks();
+                        renderTasks();
+                    }
+                }
+
+                sendBrowserNotification('Sesi Fokus Selesai! 🎉', 'Kerja bagus! Waktunya istirahat sejenak.');
+                showToast('Sesi Fokus selesai! Waktunya istirahat.');
+                const nextMode = stats.completed % 4 === 0 ? 'long' : 'short';
+                switchMode(nextMode, settings.autoStart);
+            } else {
+                sendBrowserNotification('Istirahat Selesai! ⚡', 'Siap kembali fokus dengan sesi berikutnya?');
+                showToast('Istirahat selesai! Kembali fokus.');
+                switchMode('focus', settings.autoStart);
+            }
+        }
+
+        // Event Listeners Timer
+        btnStartPause.addEventListener('click', () => isTimerRunning ? pauseTimer() : startTimer());
+        document.getElementById('btnResetTimer').addEventListener('click', resetTimer);
+        document.getElementById('btnSkipTimer').addEventListener('click', () => {
+            if (currentMode === 'focus') {
+                switchMode(stats.completed % 4 === 3 ? 'long' : 'short');
+            } else {
+                switchMode('focus');
+            }
+        });
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+        });
+
+        /* =========================================================
+           2. WEB AUDIO API: CHIME & AMBIENT SOUND SYNTHESIZER
+           ========================================================= */
+        let audioCtx = null;
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
+        // Soft Chime Notification
+        function playChimeSound() {
+            try {
+                const ctx = ensureAudioCtx();
+                const now = ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+                notes.forEach((freq, i) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.12);
+                    gain.gain.setValueAtTime(0, now + i * 0.12);
+                    gain.gain.linearRampToValueAtTime(0.18, now + i * 0.12 + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 1.4);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + i * 0.12);
+                    osc.stop(now + i * 0.12 + 1.5);
+                });
+            } catch (e) {
+                console.warn('Web Audio tidak tersedia', e);
+            }
+        }
+
+        // Browser Notification
+        function sendBrowserNotification(title, body) {
+            if (settings.browserNotif && 'Notification' in window && Notification.permission === 'granted') {
+                new Notification(title, { body });
+            }
+        }
+
+        // Ambient Synthesizer Nodes
+        const ambientNodes = {};
+        function createNoiseBuffer(ctx, type) {
+            const bufferSize = 2 * ctx.sampleRate;
+            const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+            const output = buffer.getChannelData(0);
+            if (type === 'white') {
+                for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+            } else if (type === 'brown') {
+                let lastOut = 0.0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    output[i] = (lastOut + (0.02 * white)) / 1.02;
+                    lastOut = output[i];
+                    output[i] *= 3.5;
+                }
+            } else if (type === 'rain') {
+                // Soft pink-ish filtered noise for rain feel
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    b0 = 0.99886 * b0 + white * 0.0555179;
+                    b1 = 0.99332 * b1 + white * 0.0750759;
+                    b2 = 0.96900 * b2 + white * 0.1538520;
+                    b3 = 0.86650 * b3 + white * 0.3104856;
+                    b4 = 0.55000 * b4 + white * 0.5329522;
+                    b5 = -0.7616 * b5 - white * 0.0168980;
+                    output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08;
+                    b6 = white * 0.115926;
+                }
+            }
+            return buffer;
+        }
+
+        function setAmbientVolume(type, percent) {
+            const label = document.getElementById(`vol${type.charAt(0).toUpperCase() + type.slice(1)}Label`);
+            const btn = document.getElementById(`toggle${type.charAt(0).toUpperCase() + type.slice(1)}`);
+            label.textContent = `${percent}%`;
+
+            if (percent <= 0) {
+                if (ambientNodes[type]) {
+                    ambientNodes[type].gain.gain.value = 0;
+                }
+                btn.classList.remove('bg-emerald-500/20', 'text-emerald-400', 'border-emerald-500/40');
+                return;
+            }
+
+            const ctx = ensureAudioCtx();
+            if (!ambientNodes[type]) {
+                const source = ctx.createBufferSource();
+                source.buffer = createNoiseBuffer(ctx, type);
+                source.loop = true;
+
+                const gain = ctx.createGain();
+                gain.gain.value = 0;
+
+                source.connect(gain);
+                gain.connect(ctx.destination);
+                source.start();
+                ambientNodes[type] = { source, gain };
+            }
+
+            ambientNodes[type].gain.gain.value = (percent / 100) * 0.25;
+            btn.classList.add('bg-emerald-500/20', 'text-emerald-400', 'border-emerald-500/40');
+        }
+
+        ['rain', 'white', 'brown'].forEach(type => {
+            const cap = type.charAt(0).toUpperCase() + type.slice(1);
+            const slider = document.getElementById(`vol${cap}`);
+            const btn = document.getElementById(`toggle${cap}`);
+
+            slider.addEventListener('input', (e) => setAmbientVolume(type, parseInt(e.target.value, 10)));
+            btn.addEventListener('click', () => {
+                const newVal = parseInt(slider.value, 10) > 0 ? 0 : 45;
+                slider.value = newVal;
+                setAmbientVolume(type, newVal);
+            });
+        });
+
+        /* =========================================================
+           3. SPOTIFY-STYLE LOCAL MUSIC PLAYER
+           ========================================================= */
+        const audio = document.getElementById('audioPlayer');
+        const inputFolder = document.getElementById('inputFolder');
+        const inputFiles = document.getElementById('inputFiles');
+        const trackListEl = document.getElementById('trackList');
+        const playlistEmptyState = document.getElementById('playlistEmptyState');
+        const playlistStats = document.getElementById('playlistStats');
+        const searchTrackInput = document.getElementById('searchTrack');
+        const musicDropZone = document.getElementById('musicDropZone');
+
+        // Player Bar DOM
+        const nowPlayingTitle = document.getElementById('nowPlayingTitle');
+        const nowPlayingSub = document.getElementById('nowPlayingSub');
+        const musicPlayIcon = document.getElementById('musicPlayIcon');
+        const seekBar = document.getElementById('seekBar');
+        const currentTimeEl = document.getElementById('currentTime');
+        const totalTimeEl = document.getElementById('totalTime');
+        const volumeBar = document.getElementById('volumeBar');
+        const volumeIcon = document.getElementById('volumeIcon');
+        const btnShuffle = document.getElementById('btnShuffle');
+        const btnRepeat = document.getElementById('btnRepeat');
+        const repeatOneBadge = document.getElementById('repeatOneBadge');
+
+        let playlist = []; // { id, name, file, url, duration }
+        let currentTrackIndex = -1;
+        let isShuffle = false;
+        let repeatMode = 'off'; // 'off' | 'all' | 'one'
+
+        audio.volume = 0.8;
+
+        // Open file pickers
+        document.getElementById('btnChooseFolder').addEventListener('click', () => inputFolder.click());
+        document.getElementById('btnChooseFiles').addEventListener('click', () => inputFiles.click());
+
+        function handleIncomingFiles(fileList) {
+            const audioFiles = Array.from(fileList).filter(f =>
+                f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(f.name)
+            );
+            if (audioFiles.length === 0) {
+                showToast('Tidak ditemukan file audio yang didukung.');
+                return;
+            }
+
+            audioFiles.forEach(file => {
+                const url = URL.createObjectURL(file);
+                const track = {
+                    id: crypto.randomUUID(),
+                    name: cleanFileName(file.name),
+                    fileName: file.name,
+                    url,
+                    duration: null
+                };
+                playlist.push(track);
+
+                // Read metadata duration asynchronously
+                const tempAudio = new Audio();
+                tempAudio.src = url;
+                tempAudio.addEventListener('loadedmetadata', () => {
+                    track.duration = tempAudio.duration;
+                    renderPlaylist();
+                });
+            });
+
+            renderPlaylist();
+            showToast(`${audioFiles.length} lagu ditambahkan ke playlist.`);
+
+            // Auto load first track if nothing selected
+            if (currentTrackIndex === -1 && playlist.length > 0) {
+                loadTrack(0, false);
+            }
+        }
+
+        inputFolder.addEventListener('change', (e) => {
+            handleIncomingFiles(e.target.files);
+            e.target.value = '';
+        });
+        inputFiles.addEventListener('change', (e) => {
+            handleIncomingFiles(e.target.files);
+            e.target.value = '';
+        });
+
+        // Drag & Drop Support
+        ['dragenter', 'dragover'].forEach(evt => {
+            musicDropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                musicDropZone.classList.add('drop-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            musicDropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                musicDropZone.classList.remove('drop-active');
+            });
+        });
+        musicDropZone.addEventListener('drop', (e) => {
+            if (e.dataTransfer && e.dataTransfer.files) {
+                handleIncomingFiles(e.dataTransfer.files);
+            }
+        });
+
+        function renderPlaylist() {
+            const query = searchTrackInput.value.toLowerCase().trim();
+            playlistStats.textContent = `${playlist.length} lagu di playlist`;
+
+            if (playlist.length === 0) {
+                trackListEl.innerHTML = '';
+                playlistEmptyState.classList.remove('hidden');
+                return;
+            }
+            playlistEmptyState.classList.add('hidden');
+
+            const filtered = playlist
+                .map((track, idx) => ({ track, idx }))
+                .filter(item => item.track.name.toLowerCase().includes(query));
+
+            trackListEl.innerHTML = filtered.map(({ track, idx }) => {
+                const isActive = idx === currentTrackIndex;
+                const isPlayingNow = isActive && !audio.paused;
+
+                return `
+                <div data-index="${idx}" class="track-row group grid grid-cols-[28px_1fr_52px_28px] gap-2 items-center px-2 py-2 rounded-xl cursor-pointer transition ${
+                    isActive ? 'bg-emerald-500/15 text-emerald-300' : 'hover:bg-surface-800/80 text-gray-300'
+                }">
+                    <div class="flex items-center justify-center text-xs tabular-nums">
+                        ${isActive ? `
+                            <div class="eq-container ${isPlayingNow ? '' : 'eq-paused'}">
+                                <span class="eq-bar"></span>
+                                <span class="eq-bar"></span>
+                                <span class="eq-bar"></span>
+                            </div>
+                        ` : `<span class="text-gray-500 group-hover:text-white">${idx + 1}</span>`}
+                    </div>
+                    <div class="truncate text-xs font-medium ${isActive ? 'text-emerald-300 font-semibold' : 'text-gray-200'}">
+                        ${track.name}
+                    </div>
+                    <div class="text-right text-[11px] text-gray-400 tabular-nums">
+                        ${track.duration ? formatTime(track.duration) : '--:--'}
+                    </div>
+                    <button data-remove="${idx}" title="Hapus lagu" class="remove-track opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition flex items-center justify-center">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>`;
+            }).join('');
+
+            lucide.createIcons();
+
+            // Row click listeners
+            trackListEl.querySelectorAll('.track-row').forEach(row => {
+                row.addEventListener('click', (e) => {
+                    if (e.target.closest('.remove-track')) return;
+                    const idx = parseInt(row.dataset.index, 10);
+                    if (idx === currentTrackIndex) {
+                        togglePlayMusic();
+                    } else {
+                        loadTrack(idx, true);
+                    }
+                });
+            });
+
+            // Remove track listeners
+            trackListEl.querySelectorAll('.remove-track').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idx = parseInt(btn.dataset.remove, 10);
+                    URL.revokeObjectURL(playlist[idx].url);
+                    playlist.splice(idx, 1);
+
+                    if (idx === currentTrackIndex) {
+                        audio.pause();
+                        audio.src = '';
+                        currentTrackIndex = -1;
+                        nowPlayingTitle.textContent = 'Belum ada lagu';
+                        nowPlayingSub.textContent = 'Pilih folder atau file lokal';
+                        updatePlayIcon();
+                    } else if (idx < currentTrackIndex) {
+                        currentTrackIndex--;
+                    }
+                    renderPlaylist();
+                });
+            });
+        }
+
+        searchTrackInput.addEventListener('input', renderPlaylist);
+
+        document.getElementById('btnClearPlaylist').addEventListener('click', () => {
+            if (playlist.length === 0) return;
+            playlist.forEach(t => URL.revokeObjectURL(t.url));
+            playlist = [];
+            currentTrackIndex = -1;
+            audio.pause();
+            audio.src = '';
+            nowPlayingTitle.textContent = 'Belum ada lagu';
+            nowPlayingSub.textContent = 'Pilih folder atau file lokal';
+            currentTimeEl.textContent = '0:00';
+            totalTimeEl.textContent = '0:00';
+            seekBar.value = 0;
+            updatePlayIcon();
+            renderPlaylist();
+            showToast('Playlist dibersihkan.');
+        });
+
+        function loadTrack(index, autoPlay = true) {
+            if (index < 0 || index >= playlist.length) return;
+            currentTrackIndex = index;
+            const track = playlist[index];
+            audio.src = track.url;
+            nowPlayingTitle.textContent = track.name;
+            nowPlayingSub.textContent = `Trek ${index + 1} dari ${playlist.length}`;
+            if (autoPlay) {
+                audio.play().catch(() => {});
+            }
+            updatePlayIcon();
+            renderPlaylist();
+        }
+
+        function togglePlayMusic() {
+            if (playlist.length === 0) {
+                showToast('Tambahkan lagu terlebih dahulu.');
+                return;
+            }
+            if (currentTrackIndex === -1) {
+                loadTrack(0, true);
+                return;
+            }
+            if (audio.paused) {
+                audio.play();
+            } else {
+                audio.pause();
+            }
+            updatePlayIcon();
+            renderPlaylist();
+        }
+
+        function updatePlayIcon() {
+            musicPlayIcon.setAttribute('data-lucide', audio.paused ? 'play' : 'pause');
+            lucide.createIcons();
+        }
+
+        function playNext() {
+            if (playlist.length === 0) return;
+            if (isShuffle && playlist.length > 1) {
+                let rand;
+                do {
+                    rand = Math.floor(Math.random() * playlist.length);
+                } while (rand === currentTrackIndex);
+                loadTrack(rand, true);
+            } else {
+                const next = (currentTrackIndex + 1) % playlist.length;
+                loadTrack(next, true);
+            }
+        }
+
+        function playPrev() {
+            if (playlist.length === 0) return;
+            if (audio.currentTime > 3) {
+                audio.currentTime = 0;
+                return;
+            }
+            const prev = (currentTrackIndex - 1 + playlist.length) % playlist.length;
+            loadTrack(prev, true);
+        }
+
+        document.getElementById('btnPlayPauseMusic').addEventListener('click', togglePlayMusic);
+        document.getElementById('btnNext').addEventListener('click', playNext);
+        document.getElementById('btnPrev').addEventListener('click', playPrev);
+
+        btnShuffle.addEventListener('click', () => {
+            isShuffle = !isShuffle;
+            btnShuffle.classList.toggle('text-emerald-400', isShuffle);
+            btnShuffle.classList.toggle('text-gray-400', !isShuffle);
+            showToast(isShuffle ? 'Mode Acak (Shuffle) aktif' : 'Mode Acak nonaktif');
+        });
+
+        btnRepeat.addEventListener('click', () => {
+            if (repeatMode === 'off') {
+                repeatMode = 'all';
+                btnRepeat.classList.add('text-emerald-400');
+                btnRepeat.classList.remove('text-gray-400');
+                repeatOneBadge.classList.add('hidden');
+                showToast('Ulangi Semua Lagu');
+            } else if (repeatMode === 'all') {
+                repeatMode = 'one';
+                repeatOneBadge.classList.remove('hidden');
+                showToast('Ulangi Satu Lagu');
+            } else {
+                repeatMode = 'off';
+                btnRepeat.classList.remove('text-emerald-400');
+                btnRepeat.classList.add('text-gray-400');
+                repeatOneBadge.classList.add('hidden');
+                showToast('Ulangi Nonaktif');
+            }
+        });
+
+        audio.addEventListener('timeupdate', () => {
+            if (audio.duration) {
+                seekBar.value = (audio.currentTime / audio.duration) * 100;
+                currentTimeEl.textContent = formatTime(audio.currentTime);
+                totalTimeEl.textContent = formatTime(audio.duration);
+            }
+        });
+
+        audio.addEventListener('ended', () => {
+            if (repeatMode === 'one') {
+                audio.currentTime = 0;
+                audio.play();
+            } else if (repeatMode === 'all' || currentTrackIndex < playlist.length - 1 || isShuffle) {
+                playNext();
+            } else {
+                updatePlayIcon();
+                renderPlaylist();
+            }
+        });
+
+        audio.addEventListener('play', () => { updatePlayIcon(); renderPlaylist(); });
+        audio.addEventListener('pause', () => { updatePlayIcon(); renderPlaylist(); });
+
+        seekBar.addEventListener('input', () => {
+            if (audio.duration) {
+                audio.currentTime = (seekBar.value / 100) * audio.duration;
+            }
+        });
+
+        // Volume & Mute
+        volumeBar.addEventListener('input', () => {
+            audio.volume = volumeBar.value / 100;
+            audio.muted = audio.volume === 0;
+            updateVolumeIcon();
+        });
+
+        function toggleMute() {
+            audio.muted = !audio.muted;
+            updateVolumeIcon();
+        }
+
+        function updateVolumeIcon() {
+            const name = (audio.muted || audio.volume === 0) ? 'volume-x' : audio.volume < 0.5 ? 'volume-1' : 'volume-2';
+            volumeIcon.setAttribute('data-lucide', name);
+            lucide.createIcons();
+        }
+        document.getElementById('btnMute').addEventListener('click', toggleMute);
+
+        /* =========================================================
+           4. QUICK TASK LIST (LOCALSTORAGE)
+           ========================================================= */
+        let tasks = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasks)) || [];
+        let activeTaskId = localStorage.getItem(STORAGE_KEYS.activeTaskId) || null;
+
+        const taskForm = document.getElementById('taskForm');
+        const taskInput = document.getElementById('taskInput');
+        const taskEstInput = document.getElementById('taskEstInput');
+        const taskListEl = document.getElementById('taskList');
+        const taskEmptyState = document.getElementById('taskEmptyState');
+        const taskCounter = document.getElementById('taskCounter');
+        const activeTaskText = document.getElementById('activeTaskText');
+
+        function saveTasks() {
+            localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(tasks));
+            if (activeTaskId) localStorage.setItem(STORAGE_KEYS.activeTaskId, activeTaskId);
+            else localStorage.removeItem(STORAGE_KEYS.activeTaskId);
+        }
+
+        function renderTasks() {
+            const doneCount = tasks.filter(t => t.done).length;
+            taskCounter.textContent = `${doneCount}/${tasks.length}`;
+
+            const activeTask = tasks.find(t => t.id === activeTaskId);
+            activeTaskText.textContent = activeTask ? activeTask.title : 'Pilih satu tugas fokus dari daftar';
+
+            if (tasks.length === 0) {
+                taskListEl.innerHTML = '';
+                taskEmptyState.classList.remove('hidden');
+                return;
+            }
+            taskEmptyState.classList.add('hidden');
+
+            taskListEl.innerHTML = tasks.map(t => {
+                const isActive = t.id === activeTaskId;
+                return `
+                <div data-id="${t.id}" class="task-item group flex items-center gap-2.5 p-2.5 rounded-xl border transition cursor-pointer ${
+                    isActive ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-surface-800/50 border-surface-700/50 hover:border-surface-600'
+                }">
+                    <button data-toggle="${t.id}" class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
+                        t.done ? 'bg-emerald-500 border-emerald-500 text-surface-950' : 'border-gray-500 hover:border-emerald-400'
+                    }">
+                        ${t.done ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+                    </button>
+                    <span class="flex-1 text-xs truncate ${t.done ? 'line-through text-gray-500' : 'text-gray-200'}">${t.title}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-surface-900 text-gray-400 tabular-nums shrink-0">${t.donePomo || 0}/${t.est}</span>
+                    <button data-del="${t.id}" class="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>`;
+            }).join('');
+
+            lucide.createIcons();
+
+            taskListEl.querySelectorAll('.task-item').forEach(el => {
+                el.addEventListener('click', (e) => {
+                    if (e.target.closest('button')) return;
+                    activeTaskId = el.dataset.id;
+                    saveTasks();
+                    renderTasks();
+                });
+            });
+
+            taskListEl.querySelectorAll('[data-toggle]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const t = tasks.find(item => item.id === btn.dataset.toggle);
+                    if (t) {
+                        t.done = !t.done;
+                        saveTasks();
+                        renderTasks();
+                    }
+                });
+            });
+
+            taskListEl.querySelectorAll('[data-del]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.del;
+                    tasks = tasks.filter(item => item.id !== id);
+                    if (activeTaskId === id) activeTaskId = null;
+                    saveTasks();
+                    renderTasks();
+                });
+            });
+        }
+
+        taskForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const title = taskInput.value.trim();
+            if (!title) return;
+            const newTask = {
+                id: crypto.randomUUID(),
+                title,
+                est: parseInt(taskEstInput.value, 10) || 1,
+                donePomo: 0,
+                done: false
+            };
+            tasks.push(newTask);
+            if (!activeTaskId) activeTaskId = newTask.id;
+            taskInput.value = '';
+            taskEstInput.value = 1;
+            saveTasks();
+            renderTasks();
+        });
+
+        document.getElementById('btnClearCompletedTasks').addEventListener('click', () => {
+            tasks = tasks.filter(t => !t.done);
+            if (!tasks.find(t => t.id === activeTaskId)) activeTaskId = null;
+            saveTasks();
+            renderTasks();
+        });
+
+        /* =========================================================
+           5. MODALS, ZEN MODE & KEYBOARD SHORTCUTS
+           ========================================================= */
+        const settingsModal = document.getElementById('settingsModal');
+        const shortcutsModal = document.getElementById('shortcutsModal');
+
+        function openSettings() {
+            document.getElementById('setFocusMin').value = settings.focusMin;
+            document.getElementById('setShortMin').value = settings.shortMin;
+            document.getElementById('setLongMin').value = settings.longMin;
+            document.getElementById('setAutoStart').checked = settings.autoStart;
+            document.getElementById('setChime').checked = settings.chime;
+            document.getElementById('setBrowserNotif').checked = settings.browserNotif;
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        }
+
+        function closeSettings() {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        }
+
+        document.getElementById('btnSettings').addEventListener('click', openSettings);
+        document.getElementById('closeSettings').addEventListener('click', closeSettings);
+        document.getElementById('cancelSettings').addEventListener('click', closeSettings);
+
+        document.getElementById('saveSettings').addEventListener('click', () => {
+            settings.focusMin = Math.max(1, parseInt(document.getElementById('setFocusMin').value, 10) || 25);
+            settings.shortMin = Math.max(1, parseInt(document.getElementById('setShortMin').value, 10) || 5);
+            settings.longMin = Math.max(1, parseInt(document.getElementById('setLongMin').value, 10) || 15);
+            settings.autoStart = document.getElementById('setAutoStart').checked;
+            settings.chime = document.getElementById('setChime').checked;
+            settings.browserNotif = document.getElementById('setBrowserNotif').checked;
+
+            if (settings.browserNotif && 'Notification' in window && Notification.permission !== 'granted') {
+                Notification.requestPermission();
+            }
+
+            localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+            switchMode(currentMode, false);
+            closeSettings();
+            showToast('Pengaturan disimpan.');
+        });
+
+        // Shortcuts Modal
+        function toggleShortcuts() {
+            shortcutsModal.classList.toggle('hidden');
+            shortcutsModal.classList.toggle('flex');
+        }
+        document.getElementById('btnShortcuts').addEventListener('click', toggleShortcuts);
+        document.getElementById('closeShortcuts').addEventListener('click', toggleShortcuts);
+
+        // Zen Mode Toggle
+        function toggleZenMode() {
+            const isZen = document.body.classList.toggle('zen-mode');
+            const btn = document.getElementById('btnZenMode');
+            btn.querySelector('span').textContent = isZen ? 'Keluar Zen' : 'Mode Zen';
+            btn.classList.toggle('border-emerald-500', isZen);
+            btn.classList.toggle('text-emerald-300', isZen);
+        }
+        document.getElementById('btnZenMode').addEventListener('click', toggleZenMode);
+
+        // Global Keyboard Shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                isTimerRunning ? pauseTimer() : startTimer();
+            } else if (e.key.toLowerCase() === 'r') {
+                resetTimer();
+            } else if (e.key.toLowerCase() === 'm') {
+                toggleMute();
+            } else if (e.key.toLowerCase() === 'z') {
+                toggleZenMode();
+            } else if (e.key === '?') {
+                toggleShortcuts();
+            }
+        });
+
+        // Initial Render
+        renderTasks();
+        updateTimerUI();
+    </script>
+</body>
+</html>
